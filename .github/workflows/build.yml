@@ -1,0 +1,79 @@
+name: Build Minimal Tailscale for OpenWrt (No UPX)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "指定 Tailscale 版本标签（留空则自动拉取最新稳定版，如 v1.82.0）"
+        required: false
+        default: ""
+  schedule:
+    # 每月 1 号和 15 号的 UTC 02:00（北京时间 10:00）自动构建
+    - cron: "0 2 1,15 * *"
+
+permissions:
+  contents: write
+
+env:
+  # 按你的路由器架构修改以下参数（示例为 arm64）
+  TARGET_GOARCH: arm64
+  # 若为 mipsle/mips，取消下面一行的注释：
+  # TARGET_GOMIPS: softfloat
+  # 若为 arm (v7)，取消下面一行的注释：
+  # TARGET_GOARM: "7"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 获取目标版本号并检查是否已发布
+        id: version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -n "${{ github.event.inputs.tag }}" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            TAG=$(curl -s https://api.github.com/repos/tailscale/tailscale/releases/latest | jq -r .tag_name)
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+          if [ "${{ github.event_name }}" = "schedule" ] && gh release view "${TAG}" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "版本 ${TAG} 已存在，本次定时构建跳过。"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            echo "准备构建 Tailscale 官方版本: ${TAG}"
+          fi
+
+      - name: 拉取 Tailscale 官方源码
+        if: steps.version.outputs.skip != 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: tailscale/tailscale
+          ref: ${{ steps.version.outputs.tag }}
+          fetch-depth: 1
+
+      - name: 交叉编译精简版单文件二进制
+        if: steps.version.outputs.skip != 'true'
+        env:
+          GOOS: linux
+          GOARCH: ${{ env.TARGET_GOARCH }}
+          GOMIPS: ${{ env.TARGET_GOMIPS }}
+          GOARM: ${{ env.TARGET_GOARM }}
+          CGO_ENABLED: "0"
+        run: |
+          ./build_dist.sh --extra-small --box tailscale.com/cmd/tailscaled
+          mv tailscaled "tailscaled-linux-${TARGET_GOARCH}"
+          sha256sum "tailscaled-linux-${TARGET_GOARCH}" > sha256sums.txt
+          ls -lh "tailscaled-linux-${TARGET_GOARCH}"
+
+      - name: 发布到 GitHub Releases
+        if: steps.version.outputs.skip != 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: "Tailscale ${{ steps.version.outputs.tag }} (Minimal, No UPX)"
+          files: |
+            tailscaled-linux-${{ env.TARGET_GOARCH }}
+            sha256sums.txt
