@@ -54,7 +54,7 @@ jobs:
           ref: ${{ steps.version.outputs.tag }}
           fetch-depth: 1
 
-      - name: 交叉编译精简版单文件二进制
+      - name: 交叉编译精简版单文件二进制（含 Tailnet Lock / Subnet Router / Exit Node）
         if: steps.version.outputs.skip != 'true'
         env:
           GOOS: linux
@@ -63,7 +63,9 @@ jobs:
           GOARM: ${{ env.TARGET_GOARM }}
           CGO_ENABLED: "0"
         run: |
-          ./build_dist.sh --extra-small --box tailscale.com/cmd/tailscaled
+          TAGS="$(GOOS= GOARCH= GOMIPS= GOARM= go run ./cmd/featuretags --min --add=osrouter,nattraversal,cli,tailnetlock,advertiseroutes,advertiseexitnode)"
+          echo "使用编译标签: ${TAGS}"
+          TAGS="${TAGS}" ./build_dist.sh --strip tailscale.com/cmd/tailscaled
           mv tailscaled "tailscaled-linux-${TARGET_GOARCH}"
           sha256sum "tailscaled-linux-${TARGET_GOARCH}" > sha256sums.txt
           ls -lh "tailscaled-linux-${TARGET_GOARCH}"
@@ -73,7 +75,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
-          name: "Tailscale ${{ steps.version.outputs.tag }} (Minimal, No UPX)"
+          name: "Tailscale ${{ steps.version.outputs.tag }} (Minimal + Tailnet Lock + Subnet/Exit, No UPX)"
           files: |
             tailscaled-linux-${{ env.TARGET_GOARCH }}
             sha256sums.txt
