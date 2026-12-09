@@ -1,2 +1,3 @@
 # minimal-tailscale
-Auto build minimal tailscale using --extra-small without UPX
+Automated GitHub Actions workflow that cross-compiles a minimal, single-binary Tailscale (combining tailscaled and the tailscale CLI) for OpenWrt without UPX compression. Built from Tailscale's --min feature set with stripped symbols instead of --extra-small, it keeps the binary lightweight while explicitly retaining essential router capabilities—including Tailnet Lock, Subnet Router (advertiseroutes), and Exit Node (advertiseexitnode)—and automatically tracks and publishes official releases on a schedule or via manual dispatch.
+这是一个基于 GitHub Actions 的自动化构建项目，用于为 OpenWrt 交叉编译无 UPX 压缩的精简版 Tailscale 单文件程序（整合 tailscaled 与 tailscale CLI）。项目使用 --min 最小化特性集配合 --strip 缩减体积，在保持轻量的同时，按需保留了路由器场景常用的 Tailnet Lock、子网路由广播（Subnet Router）及出口节点广播（Exit Node）功能，并支持定时自动追踪官方最新版本或手动触发构建发布。
